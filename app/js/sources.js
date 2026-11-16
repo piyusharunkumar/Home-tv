@@ -94,8 +94,10 @@ window.Sources = (function () {
     if (base === 'AED' && C.corsProxy) {
       try {
         var dg = await U.json(C.corsProxy.replace(/\/proxy\?url=$/, '') + '/gold');
-        if (dg && dg.k22) dubai = dg;
+        if (dg && dg.k22) { dubai = dg; U.store.set('gold_dubai', dg); }
       } catch (e) { console.warn('[gold dubai]', e.message); }
+      // Laptop briefly unreachable: keep the last Dubai rate (up to 3 days old) rather than a spot-price estimate.
+      if (!dubai) { var lastDg = U.store.get('gold_dubai', null); if (lastDg && lastDg.k22 && Date.now() / 1000 - (lastDg.at || 0) < 3 * 86400) dubai = lastDg; }
     }
     if (dubai) gold = dubai.k22;
     else try {

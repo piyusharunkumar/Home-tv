@@ -122,6 +122,22 @@ def dubai_gold():
     return data
 
 
+def gold_from_history():
+    """Last known Dubai 22K rate and its week, read from the saved daily history (used when the site fails)."""
+    if GOLD["data"]:
+        return dict(GOLD["data"])
+    try:
+        with open(os.path.join(PUSH_DIR, "gold-history.json"), encoding="utf-8") as fh:
+            hist = json.load(fh)
+    except Exception:  # noqa: BLE001
+        return None
+    vals = [hist[k] for k in sorted(hist)]
+    if not vals:
+        return None
+    return {"k22": vals[-1], "change": round(vals[-1] - vals[-2], 2) if len(vals) > 1 else None,
+            "at": int(time.time()), "hist": vals[-7:]}
+
+
 # ---- iPhone push (/push from an iOS Shortcut, /pushed read by the TV) ----
 PUSH_KEY = os.environ.get("PUSH_KEY", "")
 PUSH_DIR = os.environ.get("PUSH_DIR", "/data")
@@ -539,6 +555,12 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 return self._send(200, json.dumps(dubai_gold()).encode(), "application/json")
             except Exception as e:  # noqa: BLE001
+                # The jeweller's site is sometimes slow or down: fall back to the last rate we saved,
+                # so the TV keeps showing the Dubai rate (and its week) instead of a spot-price guess.
+                stale = gold_from_history()
+                if stale:
+                    stale["stale"] = str(e)[:120]
+                    return self._send(200, json.dumps(stale).encode(), "application/json")
                 return self._send(502, json.dumps({"error": str(e)[:200]}).encode(), "application/json")
         if parts.path == "/wake/claim":               # asked every 15 s by the laptop's wake task
             want = WAKE_REQ["t"] and time.time() - WAKE_REQ["t"] < 180
